@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import re
 import smtplib
+import ssl
 import subprocess
 import time
 import uuid
@@ -432,13 +433,24 @@ class Emailer:
         # Retry with exponential backoff
         for attempt in range(3):
             try:
-                with smtplib.SMTP_SSL(self.host, self.port) as server:
+                # 收到 DATA 成功响应后，断开连接时的异常不应导致重复发送。
+                server = smtplib.SMTP_SSL(self.host, self.port, timeout=120, context=ssl.create_default_context())
+                try:
                     server.login(self.sender, self.password)
-                    server.sendmail(self.sender, self.receiver, msg.as_string())
+                    refused = server.sendmail(self.sender, self.receiver, msg.as_string())
+                    if refused:
+                        raise RuntimeError("SMTP recipient refused")
+                    # sendmail 只有在 DATA 获得 250 后才会正常返回。
+                    print("[Emailer] SMTP DATA accepted (250)", flush=True)
+                finally:
+                    try:
+                        server.close()
+                    except OSError:
+                        pass
                 print(f"[Emailer] Sent: {subject}")
                 return True
             except Exception as e:
-                print(f"[Emailer] Attempt {attempt + 1}/3 failed: {e}")
+                print(f"[Emailer] Attempt {attempt + 1}/3 failed: {type(e).__name__} {getattr(e, 'smtp_code', '')}")
                 if attempt < 2:
                     time.sleep(2 ** attempt)
 

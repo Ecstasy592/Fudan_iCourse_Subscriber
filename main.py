@@ -224,9 +224,10 @@ def _send_email(emailer: Emailer | None, db: Database, reporter: Reporter,
             db.mark_emailed_batch([item["sub_id"] for item in email_items])
         else:
             reporter.email_failed()
+            raise RuntimeError("SMTP submission failed")
     except Exception:
-        reporter.info("[Email] Failed to send:")
-        traceback.print_exc()
+        reporter.info("[Email] Failed to send")
+        raise
 
 
 def _crawl_semester_catalog(client: ICourseClient, db: Database,
@@ -340,6 +341,11 @@ def run():
 
     _send_email(emailer, db, reporter, email_items)
     reporter.run_footer()
+    # 成功的笔记仍先送达；摘要失败需让 Actions 标红，方便重跑。
+    failed = sum((db.get_lecture(str(lecture["sub_id"])) or {}).get("error_stage") == "summarize"
+                 for _, _, lecture in all_lectures)
+    if failed:
+        raise RuntimeError(f"Failed to summarize {failed} lecture(s)")
 
 
 if __name__ == "__main__":

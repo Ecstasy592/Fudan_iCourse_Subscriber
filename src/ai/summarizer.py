@@ -102,12 +102,18 @@ class Summarizer:
                     "content": f"以下是课程《{title}》的录音文本，根据长度，你应该输出的字符数大约为{len(content) // 7}字，请开始总结：\n\n{content}",
                 },
             ],
-            # temperature=0.3,
-            timeout=180,
+            # 魔搭使用直接输出模式，保留长课次的生成空间。
+            extra_body={"enable_thinking": False} if "modelscope.cn" in str(client.base_url) else None,
+            timeout=300,
         )
         if not response.choices:
             raise ValueError("API returned empty choices — likely content filter or quota exceeded")
-        result = response.choices[0].message.content
+        choice = response.choices[0]
+        result = (choice.message.content or "").strip()
+        if choice.finish_reason in ("length", "content_filter") or not result:
+            raise ValueError("Incomplete response, try another model")
+        if len(content) >= 5000 and len(result) < 300:
+            raise ValueError("Response too short for a lecture")
         elapsed = time.time() - t0
         # Token usage helps explain run cost — every provider's billing is
         # token-based, and rate-limit decisions key off prompt size much
@@ -150,9 +156,10 @@ class Summarizer:
                     result = self._call_llm(client, model, title, content)
                     return (result, model_id)
                 except Exception as e:
-                    print(f"[Summarizer] {model_id} failed: "
-                          f"{type(e).__name__}: {e}")
-                    errors.append(f"{model_id}: {e}")
+                    # 公共日志只记录错误类型、状态码，不输出服务端返回的原始请求。
+                    reason = f"{type(e).__name__} {getattr(e, 'status_code', '')}"
+                    print(f"[Summarizer] {model_id} failed: {reason}")
+                    errors.append(f"{model_id}: {reason}")
 
         raise RuntimeError(
             "All LLM models failed:\n" + "\n".join(errors)

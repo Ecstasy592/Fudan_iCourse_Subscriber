@@ -39,8 +39,11 @@ MODEL_PROVIDERS: list[dict] = [
         "base_url_env": "DASHSCOPE_BASE_URL",
         "default_base_url": "https://api-inference.modelscope.cn/v1/",
         "models": [
-            "deepseek-ai/DeepSeek-V4-Pro-0813",
-            "deepseek-ai/DeepSeek-V4.1-Flash",
+            "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+            "Qwen/Qwen3.8-Flash-Next",
+            "Qwen/Qwen4-35B-A3B",
+            "Qwen/Qwen3.8-27B",
+            "XingChen-AGI/Xing4.1-Preview",
         ],
     },
     {
