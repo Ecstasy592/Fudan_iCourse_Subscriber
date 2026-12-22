@@ -143,7 +143,7 @@ def _enumerate_lectures(client: ICourseClient, db: Database,
                 out.append((course_id, course_title, lecture))
         except Exception:
             reporter.course_enumeration_error(course_id)
-            traceback.print_exc()
+            raise
     return out
 
 
@@ -201,33 +201,23 @@ def _drive_lectures(client: ICourseClient, db: Database,
 
 def _send_email(emailer: Emailer | None, db: Database, reporter: Reporter,
                 email_items: list) -> None:
-    """Append any previously-processed-but-unsent lectures, then send."""
+    # 仅投递本次指定课程。用数据库确认摘要和发送状态，避免重跑时重复发送。
+    if not emailer:
+        raise RuntimeError("Missing SMTP configuration")
     unsent = db.get_unsent_lectures()
-    if unsent:
-        seen_sub_ids = {item["sub_id"] for item in email_items}
-        for row in unsent:
-            if row["sub_id"] not in seen_sub_ids:
-                email_items.append({
-                    "sub_id": row["sub_id"],
-                    "course_title": row["course_title"],
-                    "sub_title": row["sub_title"],
-                    "date": row["date"],
-                    "summary": row["summary"],
-                })
-        reporter.email_recovered_unsent(len(unsent))
-
-    if not (emailer and email_items):
-        return
-    try:
-        reporter.email_summary(len(email_items))
-        if emailer.send(email_items):
-            db.mark_emailed_batch([item["sub_id"] for item in email_items])
-        else:
-            reporter.email_failed()
-            raise RuntimeError("SMTP submission failed")
-    except Exception:
-        reporter.info("[Email] Failed to send")
-        raise
+    for cid in config.COURSE_IDS:
+        rows = sorted((r for r in unsent if r["course_id"] == cid),
+                      key=lambda r: (r["date"] or "", r["sub_title"] or "", r["sub_id"]))
+        for start in range(0, len(rows), 5):
+            batch = rows[start:start+5]
+            tag = f"第 {start//5+1}/{(len(rows)+4)//5} 封"
+            for row in batch:
+                row["course_title"] += " · " + tag
+            reporter.email_summary(len(batch))
+            if not emailer.send(batch):
+                raise RuntimeError("SMTP submission failed")
+            db.mark_emailed_batch([row["sub_id"] for row in batch])
+            print("BATCH_ACCEPTED", tag, len(batch), flush=True)
 
 
 def _crawl_semester_catalog(client: ICourseClient, db: Database,
@@ -319,7 +309,7 @@ def run():
     email_items: list = []
 
     # Discover new semesters every run; only fetch catalogs not yet stored.
-    _crawl_semester_catalog(client, db, reporter)
+    # 单次抓取不需要刷新全校目录。
 
     if not config.COURSE_IDS:
         # Crawl-only mode: nothing to process, just persist + exit.
@@ -341,6 +331,10 @@ def run():
 
     _send_email(emailer, db, reporter, email_items)
     reporter.run_footer()
+    missing = sum(not (db.get_lecture(str(lec["sub_id"])) or {}).get("emailed_at")
+                  for _, _, lec in all_lectures)
+    if missing:
+        raise RuntimeError(f"Undelivered lectures: {missing}")
     # 成功的笔记仍先送达；摘要失败需让 Actions 标红，方便重跑。
     failed = sum((db.get_lecture(str(lecture["sub_id"])) or {}).get("error_stage") == "summarize"
                  for _, _, lecture in all_lectures)
