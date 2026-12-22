@@ -3,19 +3,10 @@ import os
 import requests
 
 CANDIDATES = [
-    'deepseek-ai/DeepSeek-V4.1-Flash-1214',
-    'deepseek-ai/DeepSeek-V4-Pro',
-    'Qwen/Qwen3.5-397B-A17B',
-    'Qwen/Qwen3.5-122B-A10B',
-    'Qwen/Qwen3.5-35B-A3B',
-    'Qwen/Qwen3.5-27B',
-    'Qwen/Qwen3.8-Flash-Next',
-    'Qwen/Qwen3.8-27B',
-    'ZhipuAI/GLM-5.2',
-    'moonshotai/Kimi-K3.1-Pro',
-    'deepseek-ai/DeepSeek-V4-Flash-0731',
-    'deepseek-ai/DeepSeek-V4-Pro-0813',
-    'deepseek-ai/DeepSeek-V4.1-Flash',
+    'Qwen/Qwen4-35B-A3B','MiniMax/MiniMax-M3','stepfun-ai/Step-3.7-Flash',
+    'ZhipuAI/GLM-4.7-Flash','stepfun-ai/Step-5-Preview','nex-agi/Nex-N2.5-Pro',
+    'deepseek-ai/DeepSeek-V4.1-Flash-1017','XingChen-AGI/Xing4.1-Preview',
+    'stepfun-ai/Step-3.5-Flash','nex-agi/Nex-N2.5-mini','early-access/EA-29B-A4B'
 ]
 def probe(model):
     try:
